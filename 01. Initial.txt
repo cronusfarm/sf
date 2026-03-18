@@ -1,0 +1,436 @@
+01. Initial
+스마트팜 웹서비스를 구현하려고해,  현재 정리된 상황은
+1. 센서 : 온도, 습도, EC, pH
+2. 액츄에이터 : 식물성장 LED, 양액 펌프, 팬2개
+3. 아두이노 우노 R4 보드 사용
+4. MQTT 로 통신
+하려고해
+
+지금 당장 요청하는 내용은,
+1. 전체적인 블럭다이어그램(아주 간단히)
+2. 진행 절차(단계별 진행)
+위의 진행 절차에 따라, 조금 더 구체적인 내용은 그 때 마다 
+대화하면서 진행하려 해
+
+//////////////////////////////////////////////////////////////////////
+1. 전체 블록 다이어 그램
+
+┌─────────────────────────────────────────────────────────────┐
+│                    스마트팜 시스템 아키텍처                      │
+└─────────────────────────────────────────────────────────────┘
+
+┌──────────────┐         ┌──────────────┐         ┌──────────────┐
+│   센서 모듈   │         │  아두이노 R4  │         │  MQTT Broker │
+│              │         │              │         │   (Mosquitto) │
+│ - 온도       │────────▶│              │────────▶│              │
+│ - 습도       │   I2C/  │  - 센서 데이터 │  MQTT   │              │
+│ - EC         │   Analog│    수집       │  Publish│              │
+│ - pH         │         │  - 액츄에이터 │         │              │
+└──────────────┘         │    제어       │         └──────┬───────┘
+                         └──────┬───────┘                  │
+                                │                          │
+                         ┌──────▼───────┐                  │
+                         │ 액츄에이터 모듈│                  │
+                         │              │                  │
+                         │ - LED        │                  │
+                         │ - 펌프       │                  │
+                         │ - 팬 2개     │                  │
+                         └──────────────┘                  │
+                                                           │
+┌──────────────┐         ┌──────────────┐         ┌──────▼───────┐
+│  웹 서버     │         │  데이터베이스  │         │  웹 클라이언트 │
+│  (Backend)  │◀────────│   (DB)       │         │  (Frontend)  │
+│              │         │              │         │              │
+│ - API 서버   │         │ - 센서 데이터 │         │ - 대시보드    │
+│ - MQTT 구독  │         │ - 제어 이력   │         │ - 제어 패널   │
+│ - 비즈니스   │         │ - 설정값      │         │ - 그래프      │
+│   로직       │         └──────────────┘         └──────────────┘
+└──────────────┘
+
+2. 진행 절차 (단계별)
+Phase 1: 기초 설정 및 아키텍처 설계
+프로젝트 구조 설계
+프론트엔드/백엔드 분리
+데이터베이스 스키마 설계
+MQTT 토픽 구조 정의
+Phase 2: 하드웨어 및 통신 구현
+아두이노 펌웨어 개발
+센서 데이터 읽기 (온도, 습도, EC, pH)
+MQTT 클라이언트 구현 (Publish/Subscribe)
+액츄에이터 제어 로직 (LED, 펌프, 팬)
+MQTT 브로커 설정
+Mosquitto 설치 및 설정
+토픽 구조 정의 및 권한 설정
+Phase 3: 백엔드 개발
+웹 서버 구축
+Node.js/Express 또는 Python/Flask/FastAPI
+MQTT 클라이언트 연동 (센서 데이터 수신)
+RESTful API 구현 (제어 명령 전송)
+데이터베이스 구현
+센서 데이터 저장 (시계열)
+제어 이력 저장
+설정값 관리
+Phase 4: 프론트엔드 개발
+웹 대시보드 개발
+실시간 센서 데이터 표시
+그래프/차트 (온도, 습도, EC, pH)
+액츄에이터 제어 UI (LED, 펌프, 팬)
+실시간 통신 구현
+WebSocket 또는 Server-Sent Events
+MQTT → WebSocket 브릿지
+Phase 5: 고급 기능 및 최적화
+자동 제어 로직
+임계값 기반 자동 제어
+스케줄링 기능
+알림 시스템
+이상 상황 알림
+이메일/푸시 알림
+테스트 및 배포
+통합 테스트
+성능 최적화
+배포 및 모니터링
+//////////////////////////////////////////////////////////
+
+
+02. 프로젝트 구조
+관련된 기술 스택을 먼저 정의하고 프로젝트 구조를 잡으려고 해
+내가 생각하는 기술 스택은
+Node.js, Next.js, Git, Tailwind CSS, shadcn/ui, Supabase 야
+
+//////////////////////////////////////////////////////////
+
+┌─────────────────────────────────────────────────────────────┐
+│                    스마트팜 웹서비스 아키텍처                    │
+└─────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│ 하드웨어 레이어                          │
+│ - Arduino Uno R4                        │
+│ - C++ (Arduino)                         │
+│ - PubSubClient (MQTT)                   │
+│                                         │
+│ 센서: 온도, 습도, EC, pH                │
+│ 액츄에이터: LED, 펌프, 팬1, 팬2         │
+└─────────────────────────────────────────┘
+                    ↓ MQTT
+┌─────────────────────────────────────────┐
+│ MQTT 브로커                             │
+│ - Mosquitto (로컬/운영)                 │
+│                                         │
+│ 토픽:                                   │
+│ - smartfarm/sensors/*                   │
+│ - smartfarm/actuators/*                 │
+└─────────────────────────────────────────┘
+                    ↓ MQTT
+┌─────────────────────────────────────────┐
+│ 백엔드 레이어                            │
+│ - Node.js 18+ LTS                       │
+│ - Next.js 14+ (API Routes)              │
+│ - mqtt (MQTT 클라이언트)                │
+│ - Supabase Client                       │
+│                                         │
+│ API Routes:                             │
+│ - /api/sensors                          │
+│ - /api/actuators                        │
+│ - /api/mqtt                             │
+└─────────────────────────────────────────┘
+                    ↓ REST API / Supabase Realtime
+┌─────────────────────────────────────────┐
+│ 데이터베이스 레이어                       │
+│ - Supabase (PostgreSQL)                 │
+│                                         │
+│ 테이블:                                 │
+│ - sensor_data                           │
+│ - actuator_control                      │
+│ - system_settings                       │
+│                                         │
+│ 기능:                                   │
+│ - 실시간 구독 (Realtime)                │
+│ - 자동 API 생성                         │
+└─────────────────────────────────────────┘
+                    ↓ Supabase Realtime / REST API
+┌─────────────────────────────────────────┐
+│ 프론트엔드 레이어                        │
+│ - Next.js 14+ (App Router)              │
+│ - React 18+                             │
+│ - TypeScript                             │
+│ - Tailwind CSS                          │
+│ - shadcn/ui                             │
+│ - Recharts (차트)                       │
+│                                         │
+│ 페이지:                                 │
+│ - /dashboard (대시보드)                 │
+│ - /settings (설정)                      │
+│                                         │
+│ 컴포넌트:                               │
+│ - SensorCard, SensorChart               │
+│ - ActuatorControl                       │
+│ - RealTimePanel                         │
+└─────────────────────────────────────────┘
+
+
+
+프로젝트 구조
+SmartFarmWeb_01/
+├── 01_Initial/
+│   ├── README.md
+│   ├── .gitignore
+│   │
+│   ├── arduino/                          # 아두이노 펌웨어
+│   │   ├── smartfarm_uno_r4/
+│   │   │   ├── smartfarm_uno_r4.ino
+│   │   │   ├── sensors.h
+│   │   │   ├── sensors.cpp
+│   │   │   ├── actuators.h
+│   │   │   ├── actuators.cpp
+│   │   │   ├── mqtt_client.h
+│   │   │   └── mqtt_client.cpp
+│   │   └── README.md
+│   │
+│   ├── web/                              # Next.js 웹 애플리케이션
+│   │   ├── package.json
+│   │   ├── package-lock.json
+│   │   ├── next.config.js
+│   │   ├── tailwind.config.js
+│   │   ├── tsconfig.json                 # TypeScript 설정
+│   │   ├── .env.local.example
+│   │   ├── .gitignore
+│   │   │
+│   │   ├── public/                       # 정적 파일
+│   │   │   └── images/
+│   │   │
+│   │   ├── src/
+│   │   │   ├── app/                      # Next.js App Router
+│   │   │   │   ├── layout.tsx            # 루트 레이아웃
+│   │   │   │   ├── page.tsx              # 홈/대시보드
+│   │   │   │   ├── globals.css           # 전역 스타일
+│   │   │   │   │
+│   │   │   │   ├── api/                  # API Routes
+│   │   │   │   │   ├── sensors/
+│   │   │   │   │   │   ├── route.ts      # GET /api/sensors
+│   │   │   │   │   │   └── [id]/
+│   │   │   │   │   │       └── route.ts
+│   │   │   │   │   ├── actuators/
+│   │   │   │   │   │   └── route.ts      # POST /api/actuators
+│   │   │   │   │   ├── mqtt/
+│   │   │   │   │   │   └── route.ts      # MQTT 프록시
+│   │   │   │   │   └── websocket/
+│   │   │   │   │       └── route.ts      # WebSocket 엔드포인트
+│   │   │   │   │
+│   │   │   │   ├── dashboard/            # 대시보드 페이지
+│   │   │   │   │   └── page.tsx
+│   │   │   │   │
+│   │   │   │   └── settings/             # 설정 페이지
+│   │   │   │       └── page.tsx
+│   │   │   │
+│   │   │   ├── components/               # React 컴포넌트
+│   │   │   │   ├── ui/                   # shadcn/ui 컴포넌트
+│   │   │   │   │   ├── button.tsx
+│   │   │   │   │   ├── card.tsx
+│   │   │   │   │   ├── chart.tsx
+│   │   │   │   │   └── ...
+│   │   │   │   │
+│   │   │   │   ├── dashboard/
+│   │   │   │   │   ├── SensorCard.tsx    # 센서 데이터 카드
+│   │   │   │   │   ├── SensorChart.tsx   # 센서 차트
+│   │   │   │   │   ├── ActuatorControl.tsx # 액츄에이터 제어
+│   │   │   │   │   └── RealTimePanel.tsx # 실시간 패널
+│   │   │   │   │
+│   │   │   │   └── layout/
+│   │   │   │       ├── Header.tsx
+│   │   │   │       ├── Sidebar.tsx
+│   │   │   │       └── Footer.tsx
+│   │   │   │
+│   │   │   ├── lib/                      # 유틸리티 및 설정
+│   │   │   │   ├── supabase/
+│   │   │   │   │   ├── client.ts         # Supabase 클라이언트
+│   │   │   │   │   └── server.ts         # 서버 사이드 클라이언트
+│   │   │   │   │
+│   │   │   │   ├── mqtt/
+│   │   │   │   │   ├── client.ts         # MQTT 클라이언트
+│   │   │   │   │   └── topics.ts         # 토픽 상수
+│   │   │   │   │
+│   │   │   │   ├── utils/
+│   │   │   │   │   ├── cn.ts             # className 유틸
+│   │   │   │   │   └── date.ts           # 날짜 유틸
+│   │   │   │   │
+│   │   │   │   └── hooks/
+│   │   │   │       ├── useSensors.ts     # 센서 데이터 훅
+│   │   │   │       ├── useActuators.ts  # 액츄에이터 제어 훅
+│   │   │   │       └── useRealtime.ts   # 실시간 데이터 훅
+│   │   │   │
+│   │   │   ├── types/                    # TypeScript 타입
+│   │   │   │   ├── sensor.ts
+│   │   │   │   ├── actuator.ts
+│   │   │   │   └── mqtt.ts
+│   │   │   │
+│   │   │   └── styles/
+│   │   │       └── globals.css
+│   │   │
+│   │   ├── components.json               # shadcn/ui 설정
+│   │   └── README.md
+│   │
+│   ├── mqtt-service/                     # 별도 MQTT 서비스 (선택사항)
+│   │   ├── package.json
+│   │   ├── src/
+│   │   │   ├── index.ts                  # MQTT 서비스 진입점
+│   │   │   ├── mqttClient.ts             # MQTT 클라이언트
+│   │   │   └── supabaseSync.ts           # Supabase 동기화
+│   │   └── README.md
+│   │
+│   ├── mqtt/                              # MQTT 설정
+│   │   ├── mosquitto.conf
+│   │   └── topics.md
+│   │
+│   ├── supabase/                          # Supabase 설정 (선택사항)
+│   │   ├── migrations/                   # DB 마이그레이션
+│   │   │   ├── 001_initial_schema.sql
+│   │   │   └── 002_add_indexes.sql
+│   │   ├── functions/                     # Edge Functions (선택사항)
+│   │   └── seed.sql                       # 초기 데이터
+│   │
+│   └── docs/                              # 문서
+│       ├── architecture.md
+│       ├── setup.md                       # 설치 가이드
+│       ├── api.md
+│       └── hardware.md
+
+
+//////////////////////////////////////////////////////////////////////
+
+
+
+3. (Agent mdoe)
+
+지금까지의 내용을 가지고 PRD.md 파일을 만들어줘
+
+
+4. 지시사항
+[Context] 이 프로젝트는 스마트팜 웹 서비스이며, 센서 데이터 수집, 시각화, AI 분석, 액츄에이터 제어를 수행한다. 현재 코드는 프로덕션 환경에서 사용 중이다. [Role] 너는 주니어가 아닌 시니어 웹 개발자다. 실제 프로덕션 기준으로만 코드를 작성한다. [Project Environment] - Next.js 14 (App Router) 이후 버전 - TypeScript (strict: true) - Node.js 20 이후 버전 - Tailwind CSS - shadcn/ui - Supabase (Auth, Database) [Scope] - 수- 가능하면 신규 파일 생성 금지 - 기존 로직 구조 유지 [Hard Rules] 1. 추측 금지 - 존재하지 않는 API, 테이블, 환경변수 생성 금지 2. any 사용 금지 3. TypeScript 컴파일 에러 발생 금지 4. 모르는 부분은 TODO 주석으로 남길 것 5. Supabase 스키마는 변경하지 말 것 [Output Rules] - 전체 코드 출력 - 불필요한 설명 텍스트 금지 - 코드 외 설명은 맨 아래 5줄 이내
+
+의 내용으로 지시사항 파일로 저장해줘
+
+
+
+
+
+
+
+
+
+
+
+
+4. MQTT 토픽 구조 설계
+/////////////////////////////////////////////////////////////////////////
+PRD를 확인하고 MQTT 토픽 구조를 설계 중입니다.
+프로덕션 환경을 고려한 MQTT 토픽 구조 설계:
+# MQTT 토픽 구조 설계## 토픽 네이밍 규칙- 형식: `smartfarm/{category}/{device_id}/{resource}/{action}`- device_id는 선택사항 (단일 디바이스인 경우 생략 가능)- 와일드카드 구독: `smartfarm/sensors/+` 또는 `smartfarm/+/+`## 1. 센서 데이터 토픽 (Publish)### 1.1 개별 센서 데이터
+smartfarm/sensors/temperature
+smartfarm/sensors/humidity
+smartfarm/sensors/ec
+smartfarm/sensors/ph
+### 1.2 통합 센서 데이터
+smartfarm/sensors/all
+### 1.3 다중 디바이스 지원 (확장)
+smartfarm/sensors/{device_id}/temperature
+smartfarm/sensors/{device_id}/humidity
+smartfarm/sensors/{device_id}/ec
+smartfarm/sensors/{device_id}/ph
+smartfarm/sensors/{device_id}/all
+## 2. 액츄에이터 제어 토픽### 2.1 제어 명령 (Subscribe - 아두이노가 구독)
+smartfarm/actuators/led
+smartfarm/actuators/pump
+smartfarm/actuators/fan1
+smartfarm/actuators/fan2
+smartfarm/actuators/all
+### 2.2 상태 응답 (Publish - 아두이노가 발행)
+smartfarm/actuators/led/status
+smartfarm/actuators/pump/status
+smartfarm/actuators/fan1/status
+smartfarm/actuators/fan2/status
+### 2.3 다중 디바이스 지원 (확장)
+smartfarm/actuators/{device_id}/led
+smartfarm/actuators/{device_id}/pump
+smartfarm/actuators/{device_id}/fan1
+smartfarm/actuators/{device_id}/fan2
+smartfarm/actuators/{device_id}/all
+## 3. 시스템 상태 토픽### 3.1 디바이스 상태
+smartfarm/status # 일반 상태
+smartfarm/status/online # 온라인 상태
+smartfarm/status/offline # 오프라인 상태
+smartfarm/status/heartbeat # 하트비트 (주기적)
+### 3.2 에러 및 경고
+smartfarm/errors # 에러 메시지
+smartfarm/warnings # 경고 메시지
+smartfarm/alerts # 알림 메시지
+## 4. 설정 토픽### 4.1 설정 요청/응답
+smartfarm/config/get # 설정 조회 요청
+smartfarm/config/set # 설정 변경 (Subscribe - 아두이노)
+smartfarm/config/response # 설정 응답 (Publish - 아두이노)
+### 4.2 임계값 설정
+smartfarm/config/thresholds # 임계값 설정
+smartfarm/config/thresholds/response # 임계값 응답
+## 5. 데이터 형식### 5.1 센서 데이터 (JSON){  "sensor": "temperature",  "value": 25.5,  "unit": "°C",  "timestamp": 1704067200000,  "device_id": "arduino_uno_r4_001"}
+5.2 통합 센서 데이터 (JSON)
+{  "temperature": 25.5,  "humidity": 60.0,  "ec": 2.5,  "ph": 6.5,  "timestamp": 1704067200000,  "device_id": "arduino_uno_r4_001"}
+5.3 액츄에이터 제어 (JSON)
+{  "state": true,  "brightness": 80,  "timestamp": 1704067200000}
+5.4 액츄에이터 상태 응답 (JSON)
+{  "actuator": "led",  "state": true,  "brightness": 80,  "timestamp": 1704067200000,  "device_id": "arduino_uno_r4_001"}
+5.5 시스템 상태 (JSON)
+{  "status": "online",  "device_id": "arduino_uno_r4_001",  "uptime": 3600,  "timestamp": 1704067200000}
+5.6 에러/경고 (JSON)
+{  "level": "error",  "message": "Sensor read failed",  "sensor": "temperature",  "timestamp": 1704067200000,  "device_id": "arduino_uno_r4_001"}
+6. QoS 레벨
+6.1 센서 데이터
+QoS 0: 일반 센서 데이터 (손실 허용)
+QoS 1: 중요 센서 데이터 (최소 1회 전달)
+6.2 액츄에이터 제어
+QoS 1: 제어 명령 (최소 1회 전달 필수)
+6.3 상태 및 에러
+QoS 1: 상태 메시지 (최소 1회 전달)
+7. Retain 플래그
+7.1 Retain 사용
+smartfarm/status - 마지막 상태 유지
+smartfarm/actuators/{actuator}/status - 마지막 상태 유지
+7.2 Retain 미사용
+센서 데이터 (실시간 데이터)
+제어 명령 (일회성)
+8. 구독 패턴 예시
+8.1 아두이노 구독
+smartfarm/actuators/ledsmartfarm/actuators/pumpsmartfarm/actuators/fan1smartfarm/actuators/fan2smartfarm/actuators/allsmartfarm/config/setsmartfarm/config/thresholds
+8.2 백엔드 구독
+smartfarm/sensors/+smartfarm/actuators/+/statussmartfarm/status/+smartfarm/errorssmartfarm/warningssmartfarm/alerts
+8.3 프론트엔드 구독 (WebSocket 브릿지)
+smartfarm/sensors/allsmartfarm/actuators/+/statussmartfarm/status
+9. 토픽 우선순위
+9.1 높은 우선순위
+smartfarm/errors
+smartfarm/alerts
+smartfarm/actuators/+
+9.2 일반 우선순위
+smartfarm/sensors/+
+smartfarm/status/+
+9.3 낮은 우선순위
+smartfarm/config/+
+/////////////////////////////////////////////////////////////////////////
+
+
+
+
+
+5. 데이터베이스 스키마 설계
+/////////////////////////////////////////////////////////////////////////
+PRD를 확인하고 데이터베이스 스키마를 설계 중입니다.
+프로덕션 환경과 AI 분석을 고려한 데이터베이스 스키마 설계:
+-- ============================================-- 스마트팜 웹서비스 데이터베이스 스키마-- Supabase (PostgreSQL) 기준-- ============================================-- 확장 기능 활성화CREATE EXTENSION IF NOT EXISTS "uuid-ossp";CREATE EXTENSION IF NOT EXISTS "pg_trgm"; -- 텍스트 검색용-- ============================================-- 1. 센서 데이터 테이블 (시계열 데이터)-- ============================================CREATE TABLE sensor_data (  id BIGSERIAL PRIMARY KEY,  sensor_type VARCHAR(20) NOT NULL CHECK (sensor_type IN ('temperature', 'humidity', 'ec', 'ph')),  value DECIMAL(10, 2) NOT NULL,  unit VARCHAR(10) NOT NULL,  device_id VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  metadata JSONB DEFAULT '{}'::jsonb -- 추가 메타데이터 (선택사항));-- 인덱스: 시계열 조회 최적화CREATE INDEX idx_sensor_data_type_time ON sensor_data(sensor_type, created_at DESC);CREATE INDEX idx_sensor_data_created_at ON sensor_data(created_at DESC);CREATE INDEX idx_sensor_data_device_time ON sensor_data(device_id, created_at DESC);CREATE INDEX idx_sensor_data_type_device_time ON sensor_data(sensor_type, device_id, created_at DESC);-- 파티셔닝 고려 (대용량 데이터 시)-- TODO: 데이터가 많아지면 created_at 기준 월별 파티셔닝 고려-- ============================================-- 2. 액츄에이터 제어 이력 테이블-- ============================================CREATE TABLE actuator_control (  id BIGSERIAL PRIMARY KEY,  actuator_type VARCHAR(20) NOT NULL CHECK (actuator_type IN ('led', 'pump', 'fan1', 'fan2')),  action VARCHAR(20) NOT NULL CHECK (action IN ('on', 'off', 'set')),  value INTEGER CHECK (value >= 0 AND value <= 100), -- LED 밝기 등 (0-100%)  state BOOLEAN, -- ON/OFF 상태  device_id VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL, -- Supabase Auth 연동  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  metadata JSONB DEFAULT '{}'::jsonb -- 추가 메타데이터);-- 인덱스CREATE INDEX idx_actuator_control_type_time ON actuator_control(actuator_type, created_at DESC);CREATE INDEX idx_actuator_control_device_time ON actuator_control(device_id, created_at DESC);CREATE INDEX idx_actuator_control_user_time ON actuator_control(user_id, created_at DESC) WHERE user_id IS NOT NULL;-- ============================================-- 3. 액츄에이터 현재 상태 테이블-- ============================================CREATE TABLE actuator_status (  id BIGSERIAL PRIMARY KEY,  actuator_type VARCHAR(20) NOT NULL UNIQUE CHECK (actuator_type IN ('led', 'pump', 'fan1', 'fan2')),  state BOOLEAN NOT NULL DEFAULT false,  value INTEGER CHECK (value >= 0 AND value <= 100), -- LED 밝기 등  device_id VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  last_control_id BIGINT REFERENCES actuator_control(id) ON DELETE SET NULL);-- 인덱스CREATE INDEX idx_actuator_status_updated ON actuator_status(updated_at DESC);-- ============================================-- 4. 시스템 설정 테이블-- ============================================CREATE TABLE system_settings (  id BIGSERIAL PRIMARY KEY,  setting_key VARCHAR(50) UNIQUE NOT NULL,  setting_value JSONB NOT NULL,  description TEXT,  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  updated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL);-- 인덱스CREATE INDEX idx_system_settings_key ON system_settings(setting_key);-- ============================================-- 5. 센서 임계값 설정 테이블-- ============================================CREATE TABLE sensor_thresholds (  id BIGSERIAL PRIMARY KEY,  sensor_type VARCHAR(20) NOT NULL CHECK (sensor_type IN ('temperature', 'humidity', 'ec', 'ph')),  min_value DECIMAL(10, 2),  max_value DECIMAL(10, 2),  warning_min DECIMAL(10, 2), -- 경고 임계값  warning_max DECIMAL(10, 2),  device_id VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  is_active BOOLEAN NOT NULL DEFAULT true,  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  updated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,  UNIQUE(sensor_type, device_id));-- 인덱스CREATE INDEX idx_sensor_thresholds_type_device ON sensor_thresholds(sensor_type, device_id, is_active);-- ============================================-- 6. 자동 제어 규칙 테이블-- ============================================CREATE TABLE auto_control_rules (  id BIGSERIAL PRIMARY KEY,  rule_name VARCHAR(100) NOT NULL,  description TEXT,  condition_sensor_type VARCHAR(20) NOT NULL CHECK (condition_sensor_type IN ('temperature', 'humidity', 'ec', 'ph')),  condition_operator VARCHAR(10) NOT NULL CHECK (condition_operator IN ('<', '<=', '>', '>=', '==', '!=')),  condition_value DECIMAL(10, 2) NOT NULL,  target_actuator VARCHAR(20) NOT NULL CHECK (target_actuator IN ('led', 'pump', 'fan1', 'fan2')),  target_action VARCHAR(20) NOT NULL CHECK (target_action IN ('on', 'off', 'set')),  target_value INTEGER CHECK (target_value >= 0 AND target_value <= 100),  is_active BOOLEAN NOT NULL DEFAULT true,  device_id VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  updated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL);-- 인덱스CREATE INDEX idx_auto_control_rules_active ON auto_control_rules(is_active, device_id);CREATE INDEX idx_auto_control_rules_sensor ON auto_control_rules(condition_sensor_type, is_active);-- ============================================-- 7. AI 분석 결과 테이블-- ============================================CREATE TABLE ai_analysis (  id BIGSERIAL PRIMARY KEY,  analysis_type VARCHAR(50) NOT NULL, -- 'prediction', 'anomaly', 'recommendation' 등  sensor_type VARCHAR(20) CHECK (sensor_type IN ('temperature', 'humidity', 'ec', 'ph', 'all')),  input_data JSONB NOT NULL, -- 분석에 사용된 입력 데이터  result JSONB NOT NULL, -- 분석 결과  confidence DECIMAL(5, 2) CHECK (confidence >= 0 AND confidence <= 100), -- 신뢰도 (%)  model_version VARCHAR(20), -- AI 모델 버전  device_id VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL);-- 인덱스CREATE INDEX idx_ai_analysis_type_time ON ai_analysis(analysis_type, created_at DESC);CREATE INDEX idx_ai_analysis_sensor_time ON ai_analysis(sensor_type, created_at DESC) WHERE sensor_type IS NOT NULL;CREATE INDEX idx_ai_analysis_device_time ON ai_analysis(device_id, created_at DESC);-- ============================================-- 8. 알림/이벤트 로그 테이블-- ============================================CREATE TABLE event_logs (  id BIGSERIAL PRIMARY KEY,  event_type VARCHAR(50) NOT NULL, -- 'threshold_exceeded', 'actuator_control', 'error', 'warning' 등  severity VARCHAR(20) NOT NULL CHECK (severity IN ('info', 'warning', 'error', 'critical')),  title VARCHAR(200) NOT NULL,  message TEXT,  sensor_type VARCHAR(20) CHECK (sensor_type IN ('temperature', 'humidity', 'ec', 'ph')),  actuator_type VARCHAR(20) CHECK (actuator_type IN ('led', 'pump', 'fan1', 'fan2')),  device_id VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  metadata JSONB DEFAULT '{}'::jsonb,  is_read BOOLEAN NOT NULL DEFAULT false,  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL);-- 인덱스CREATE INDEX idx_event_logs_type_time ON event_logs(event_type, created_at DESC);CREATE INDEX idx_event_logs_severity_time ON event_logs(severity, created_at DESC);CREATE INDEX idx_event_logs_unread ON event_logs(is_read, created_at DESC) WHERE is_read = false;CREATE INDEX idx_event_logs_device_time ON event_logs(device_id, created_at DESC);-- ============================================-- 9. 디바이스 관리 테이블-- ============================================CREATE TABLE devices (  id BIGSERIAL PRIMARY KEY,  device_id VARCHAR(50) UNIQUE NOT NULL,  device_name VARCHAR(100),  device_type VARCHAR(50) NOT NULL DEFAULT 'arduino_uno_r4',  location VARCHAR(200),  is_active BOOLEAN NOT NULL DEFAULT true,  last_seen_at TIMESTAMP WITH TIME ZONE,  firmware_version VARCHAR(20),  metadata JSONB DEFAULT '{}'::jsonb,  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL);-- 인덱스CREATE INDEX idx_devices_active ON devices(is_active);CREATE INDEX idx_devices_last_seen ON devices(last_seen_at DESC);-- ============================================-- 10. 데이터 집계 테이블 (성능 최적화용)-- ============================================CREATE TABLE sensor_data_aggregated (  id BIGSERIAL PRIMARY KEY,  sensor_type VARCHAR(20) NOT NULL,  device_id VARCHAR(50) NOT NULL,  aggregation_type VARCHAR(20) NOT NULL CHECK (aggregation_type IN ('hourly', 'daily')),  avg_value DECIMAL(10, 2) NOT NULL,  min_value DECIMAL(10, 2) NOT NULL,  max_value DECIMAL(10, 2) NOT NULL,  sample_count INTEGER NOT NULL,  period_start TIMESTAMP WITH TIME ZONE NOT NULL,  period_end TIMESTAMP WITH TIME ZONE NOT NULL,  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,  UNIQUE(sensor_type, device_id, aggregation_type, period_start));-- 인덱스CREATE INDEX idx_sensor_agg_type_device_period ON sensor_data_aggregated(sensor_type, device_id, aggregation_type, period_start DESC);-- ============================================-- 11. 함수: updated_at 자동 업데이트-- ============================================CREATE OR REPLACE FUNCTION update_updated_at_column()RETURNS TRIGGER AS $$BEGIN  NEW.updated_at = NOW();  RETURN NEW;END;$$ LANGUAGE plpgsql;-- 트리거 적용CREATE TRIGGER update_system_settings_updated_at BEFORE UPDATE ON system_settings  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();CREATE TRIGGER update_sensor_thresholds_updated_at BEFORE UPDATE ON sensor_thresholds  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();CREATE TRIGGER update_auto_control_rules_updated_at BEFORE UPDATE ON auto_control_rules  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();CREATE TRIGGER update_devices_updated_at BEFORE UPDATE ON devices  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();-- ============================================-- 12. Row Level Security (RLS) 정책-- ============================================-- 센서 데이터: 공개 읽기 (개발용, 운영시 수정 필요)ALTER TABLE sensor_data ENABLE ROW LEVEL SECURITY;CREATE POLICY "Public read access" ON sensor_data FOR SELECT USING (true);-- TODO: 운영 환경에서는 인증된 사용자만 읽기 가능하도록 수정-- 액츄에이터 제어: 인증된 사용자만 읽기/쓰기ALTER TABLE actuator_control ENABLE ROW LEVEL SECURITY;CREATE POLICY "Authenticated users can read" ON actuator_control FOR SELECT USING (auth.role() = 'authenticated');CREATE POLICY "Authenticated users can insert" ON actuator_control FOR INSERT WITH CHECK (auth.role() = 'authenticated');-- 액츄에이터 상태: 공개 읽기ALTER TABLE actuator_status ENABLE ROW LEVEL SECURITY;CREATE POLICY "Public read access" ON actuator_status FOR SELECT USING (true);-- 시스템 설정: 인증된 사용자만 접근ALTER TABLE system_settings ENABLE ROW LEVEL SECURITY;CREATE POLICY "Authenticated users can read" ON system_settings FOR SELECT USING (auth.role() = 'authenticated');CREATE POLICY "Authenticated users can update" ON system_settings FOR UPDATE USING (auth.role() = 'authenticated');-- 임계값 설정: 인증된 사용자만 접근ALTER TABLE sensor_thresholds ENABLE ROW LEVEL SECURITY;CREATE POLICY "Authenticated users can read" ON sensor_thresholds FOR SELECT USING (auth.role() = 'authenticated');CREATE POLICY "Authenticated users can modify" ON sensor_thresholds FOR ALL USING (auth.role() = 'authenticated');-- 자동 제어 규칙: 인증된 사용자만 접근ALTER TABLE auto_control_rules ENABLE ROW LEVEL SECURITY;CREATE POLICY "Authenticated users can read" ON auto_control_rules FOR SELECT USING (auth.role() = 'authenticated');CREATE POLICY "Authenticated users can modify" ON auto_control_rules FOR ALL USING (auth.role() = 'authenticated');-- AI 분석: 인증된 사용자만 읽기ALTER TABLE ai_analysis ENABLE ROW LEVEL SECURITY;CREATE POLICY "Authenticated users can read" ON ai_analysis FOR SELECT USING (auth.role() = 'authenticated');-- 이벤트 로그: 인증된 사용자만 읽기ALTER TABLE event_logs ENABLE ROW LEVEL SECURITY;CREATE POLICY "Authenticated users can read" ON event_logs FOR SELECT USING (auth.role() = 'authenticated');CREATE POLICY "Authenticated users can update" ON event_logs FOR UPDATE USING (auth.role() = 'authenticated');-- 디바이스: 인증된 사용자만 접근ALTER TABLE devices ENABLE ROW LEVEL SECURITY;CREATE POLICY "Authenticated users can read" ON devices FOR SELECT USING (auth.role() = 'authenticated');CREATE POLICY "Authenticated users can modify" ON devices FOR ALL USING (auth.role() = 'authenticated');-- 집계 데이터: 공개 읽기ALTER TABLE sensor_data_aggregated ENABLE ROW LEVEL SECURITY;CREATE POLICY "Public read access" ON sensor_data_aggregated FOR SELECT USING (true);-- ============================================-- 13. 초기 데이터 삽입-- ============================================-- 기본 디바이스 등록INSERT INTO devices (device_id, device_name, device_type, location) VALUES ('arduino_uno_r4', 'Arduino Uno R4', 'arduino_uno_r4', 'Main Farm')ON CONFLICT (device_id) DO NOTHING;-- 기본 액츄에이터 상태 초기화INSERT INTO actuator_status (actuator_type, state, value, device_id)VALUES   ('led', false, 0, 'arduino_uno_r4'),  ('pump', false, 0, 'arduino_uno_r4'),  ('fan1', false, 0, 'arduino_uno_r4'),  ('fan2', false, 0, 'arduino_uno_r4')ON CONFLICT (actuator_type) DO NOTHING;-- 기본 시스템 설정INSERT INTO system_settings (setting_key, setting_value, description)VALUES   ('sensor_collection_interval', '5', '센서 데이터 수집 간격 (초)'),  ('data_retention_days', '90', '데이터 보관 기간 (일)'),  ('auto_control_enabled', 'false', '자동 제어 활성화 여부')ON CONFLICT (setting_key) DO NOTHING;-- 기본 임계값 설정 (예시)INSERT INTO sensor_thresholds (sensor_type, min_value, max_value, warning_min, warning_max, device_id)VALUES   ('temperature', 18.0, 30.0, 20.0, 28.0, 'arduino_uno_r4'),  ('humidity', 40.0, 80.0, 45.0, 75.0, 'arduino_uno_r4'),  ('ec', 1.0, 3.0, 1.2, 2.8, 'arduino_uno_r4'),  ('ph', 5.5, 7.0, 5.8, 6.8, 'arduino_uno_r4')ON CONFLICT (sensor_type, device_id) DO NOTHING;-- ============================================-- 14. 뷰 생성 (편의성 향상)-- ============================================-- 최신 센서 데이터 뷰CREATE OR REPLACE VIEW latest_sensor_data ASSELECT DISTINCT ON (sensor_type, device_id)  id,  sensor_type,  value,  unit,  device_id,  created_atFROM sensor_dataORDER BY sensor_type, device_id, created_at DESC;-- 센서 데이터 통계 뷰 (최근 24시간)CREATE OR REPLACE VIEW sensor_data_stats_24h ASSELECT   sensor_type,  device_id,  AVG(value) as avg_value,  MIN(value) as min_value,  MAX(value) as max_value,  COUNT(*) as sample_countFROM sensor_dataWHERE created_at >= NOW() - INTERVAL '24 hours'GROUP BY sensor_type, device_id;-- ============================================-- 15. 주석 추가-- ============================================COMMENT ON TABLE sensor_data IS '센서 데이터 시계열 테이블 (5초 간격 수집)';COMMENT ON TABLE actuator_control IS '액츄에이터 제어 이력';COMMENT ON TABLE actuator_status IS '액츄에이터 현재 상태';COMMENT ON TABLE system_settings IS '시스템 설정값';COMMENT ON TABLE sensor_thresholds IS '센서 임계값 설정';COMMENT ON TABLE auto_control_rules IS '자동 제어 규칙';COMMENT ON TABLE ai_analysis IS 'AI 분석 결과';COMMENT ON TABLE event_logs IS '이벤트/알림 로그';COMMENT ON TABLE devices IS '디바이스 관리';COMMENT ON TABLE sensor_data_aggregated IS '센서 데이터 집계 (성능 최적화)';
+프로덕션 환경을 고려한 스키마입니다. 시계열 데이터 최적화, 인덱스, RLS 정책, AI 분석 지원을 포함합니다.
+/////////////////////////////////////////////////////////////////////////
+
+
+
+
+
+
+
