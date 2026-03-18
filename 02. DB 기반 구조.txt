@@ -1,0 +1,460 @@
+
+02. DB 기반 구조
+
+
+웹 서버 기본 구조
+
+1. 이전 폴더에서 신규 폴더로 프로젝트 구조알려줌(이 때 01_Initial => 02_DB로 변경) 
+SmartFarmWeb_01/
+├── 01_Initial/
+│   ├── README.md
+│   ├── .gitignore
+│   │
+│   ├── arduino/                          # 아두이노 펌웨어
+│   │   ├── smartfarm_uno_r4/
+│   │   │   ├── smartfarm_uno_r4.ino
+│   │   │   ├── sensors.h
+│   │   │   ├── sensors.cpp
+│   │   │   ├── actuators.h
+│   │   │   ├── actuators.cpp
+│   │   │   ├── mqtt_client.h
+│   │   │   └── mqtt_client.cpp
+│   │   └── README.md
+│   │
+│   ├── web/                              # Next.js 웹 애플리케이션
+│   │   ├── package.json
+│   │   ├── package-lock.json
+│   │   ├── next.config.js
+│   │   ├── tailwind.config.js
+│   │   ├── tsconfig.json                 # TypeScript 설정
+│   │   ├── .env.local.example
+│   │   ├── .gitignore
+│   │   │
+│   │   ├── public/                       # 정적 파일
+│   │   │   └── images/
+│   │   │
+│   │   ├── src/
+│   │   │   ├── app/                      # Next.js App Router
+│   │   │   │   ├── layout.tsx            # 루트 레이아웃
+│   │   │   │   ├── page.tsx              # 홈/대시보드
+│   │   │   │   ├── globals.css           # 전역 스타일
+│   │   │   │   │
+│   │   │   │   ├── api/                  # API Routes
+│   │   │   │   │   ├── sensors/
+│   │   │   │   │   │   ├── route.ts      # GET /api/sensors
+│   │   │   │   │   │   └── [id]/
+│   │   │   │   │   │       └── route.ts
+│   │   │   │   │   ├── actuators/
+│   │   │   │   │   │   └── route.ts      # POST /api/actuators
+│   │   │   │   │   ├── mqtt/
+│   │   │   │   │   │   └── route.ts      # MQTT 프록시
+│   │   │   │   │   └── websocket/
+│   │   │   │   │       └── route.ts      # WebSocket 엔드포인트
+│   │   │   │   │
+│   │   │   │   ├── dashboard/            # 대시보드 페이지
+│   │   │   │   │   └── page.tsx
+│   │   │   │   │
+│   │   │   │   └── settings/             # 설정 페이지
+│   │   │   │       └── page.tsx
+│   │   │   │
+│   │   │   ├── components/               # React 컴포넌트
+│   │   │   │   ├── ui/                   # shadcn/ui 컴포넌트
+│   │   │   │   │   ├── button.tsx
+│   │   │   │   │   ├── card.tsx
+│   │   │   │   │   ├── chart.tsx
+│   │   │   │   │   └── ...
+│   │   │   │   │
+│   │   │   │   ├── dashboard/
+│   │   │   │   │   ├── SensorCard.tsx    # 센서 데이터 카드
+│   │   │   │   │   ├── SensorChart.tsx   # 센서 차트
+│   │   │   │   │   ├── ActuatorControl.tsx # 액츄에이터 제어
+│   │   │   │   │   └── RealTimePanel.tsx # 실시간 패널
+│   │   │   │   │
+│   │   │   │   └── layout/
+│   │   │   │       ├── Header.tsx
+│   │   │   │       ├── Sidebar.tsx
+│   │   │   │       └── Footer.tsx
+│   │   │   │
+│   │   │   ├── lib/                      # 유틸리티 및 설정
+│   │   │   │   ├── supabase/
+│   │   │   │   │   ├── client.ts         # Supabase 클라이언트
+│   │   │   │   │   └── server.ts         # 서버 사이드 클라이언트
+│   │   │   │   │
+│   │   │   │   ├── mqtt/
+│   │   │   │   │   ├── client.ts         # MQTT 클라이언트
+│   │   │   │   │   └── topics.ts         # 토픽 상수
+│   │   │   │   │
+│   │   │   │   ├── utils/
+│   │   │   │   │   ├── cn.ts             # className 유틸
+│   │   │   │   │   └── date.ts           # 날짜 유틸
+│   │   │   │   │
+│   │   │   │   └── hooks/
+│   │   │   │       ├── useSensors.ts     # 센서 데이터 훅
+│   │   │   │       ├── useActuators.ts  # 액츄에이터 제어 훅
+│   │   │   │       └── useRealtime.ts   # 실시간 데이터 훅
+│   │   │   │
+│   │   │   ├── types/                    # TypeScript 타입
+│   │   │   │   ├── sensor.ts
+│   │   │   │   ├── actuator.ts
+│   │   │   │   └── mqtt.ts
+│   │   │   │
+│   │   │   └── styles/
+│   │   │       └── globals.css
+│   │   │
+│   │   ├── components.json               # shadcn/ui 설정
+│   │   └── README.md
+│   │
+│   ├── mqtt-service/                     # 별도 MQTT 서비스 (선택사항)
+│   │   ├── package.json
+│   │   ├── src/
+│   │   │   ├── index.ts                  # MQTT 서비스 진입점
+│   │   │   ├── mqttClient.ts             # MQTT 클라이언트
+│   │   │   └── supabaseSync.ts           # Supabase 동기화
+│   │   └── README.md
+│   │
+│   ├── mqtt/                              # MQTT 설정
+│   │   ├── mosquitto.conf
+│   │   └── topics.md
+│   │
+│   ├── supabase/                          # Supabase 설정 (선택사항)
+│   │   ├── migrations/                   # DB 마이그레이션
+│   │   │   ├── 001_initial_schema.sql
+│   │   │   └── 002_add_indexes.sql
+│   │   ├── functions/                     # Edge Functions (선택사항)
+│   │   └── seed.sql                       # 초기 데이터
+│   │
+│   └── docs/                              # 문서
+│       ├── architecture.md
+│       ├── setup.md                       # 설치 가이드
+│       ├── api.md
+│       └── hardware.md
+
+
+의 구조
+
+2. (Agent mode)
+Agent mode로 전환하기 전에
+1. 위의 구조로 프론트엔드 구현
+2. MQTT  구현
+3. DB 구현
+하려고 해
+이 순서가 올바를까 아니면 다른 순서로 진행해야 할까
+////////////////////////////////////////////////////////////
+1단계: DB 기반 구조
+   ├─ Supabase 프로젝트 생성
+   ├─ 스키마 마이그레이션
+   ├─ TypeScript 타입 생성
+   └─ Supabase 클라이언트 설정 (src/lib/supabase/)
+
+2단계: MQTT 데이터 흐름
+   ├─ MQTT 클라이언트 구현 (src/lib/mqtt/)
+   ├─ MQTT → DB 저장 로직
+   ├─ API Routes: MQTT 프록시 (src/app/api/mqtt/)
+   └─ API Routes: 센서/액츄에이터 (src/app/api/sensors/, actuators/)
+
+3단계: 프론트엔드 UI
+   ├─ Next.js 프로젝트 설정
+   ├─ shadcn/ui 설정
+   ├─ 타입 정의 (src/types/)
+   ├─ 훅 구현 (src/lib/hooks/)
+   ├─ 컴포넌트 구현 (src/components/)
+   └─ 페이지 구현 (src/app/dashboard/, settings/)
+   ///////////////////////////////////////////////////////////////
+
+
+
+3. DB 기반 구조
+   ├─ Supabase 프로젝트 생성
+   ├─ 스키마 마이그레이션
+   ├─ TypeScript 타입 생성
+   └─ Supabase 클라이언트 설정 (src/lib/supabase/)
+   를 구현해줘
+
+
+
+4. .env.local.example => .env.local로 복사(나중에 실제의 값은 이곳에 기입)
+
+
+5. Supabase의 키값을 얻어오는 방법은
+///////////////////////////////////////////
+# Supabase 키 값 확인 가이드
+
+## 개요
+
+Supabase 프로젝트를 사용하기 위해서는 다음 3가지 키 값이 필요합니다:
+1. **Project URL** - 프로젝트 URL
+2. **Anon Key** - 공개 API 키 (클라이언트에서 사용)
+3. **Service Role Key** - 서비스 롤 키 (서버에서만 사용, RLS 우회)
+
+## 단계별 가이드
+
+### 1단계: Supabase 대시보드 접속
+
+1. [Supabase 대시보드](https://supabase.com/dashboard)에 로그인
+2. 프로젝트가 없다면 "New Project" 클릭하여 프로젝트 생성
+3. 프로젝트 목록에서 사용할 프로젝트 선택
+
+### 2단계: API 설정 페이지로 이동
+
+1. 왼쪽 사이드바에서 **Settings** (⚙️ 아이콘) 클릭
+2. **API** 메뉴 클릭
+
+### 3단계: 키 값 확인
+
+API 설정 페이지에서 다음 정보를 확인할 수 있습니다:
+
+#### Project URL
+- **위치**: 페이지 상단의 "Project URL" 섹션
+- **형식**: `https://xxxxxxxxxxxxx.supabase.co`
+- **용도**: `NEXT_PUBLIC_SUPABASE_URL` 환경 변수에 사용
+
+#### API Keys 섹션
+
+**anon public** (Anon Key)
+- **위치**: "Project API keys" 섹션의 "anon public" 키
+- **특징**: 
+  - 공개 키 (브라우저에서 사용 가능)
+  - Row Level Security (RLS) 정책을 따름
+  - 클라이언트 사이드에서 안전하게 사용 가능
+- **용도**: `NEXT_PUBLIC_SUPABASE_ANON_KEY` 환경 변수에 사용
+- **복사 방법**: 키 옆의 "Copy" 버튼 클릭 또는 키를 직접 복사
+
+**service_role** (Service Role Key)
+- **위치**: "Project API keys" 섹션의 "service_role" 키
+- **특징**:
+  - **비밀 키** (절대 공개하지 마세요!)
+  - RLS 정책을 우회함
+  - 서버 사이드에서만 사용해야 함
+  - 브라우저에 노출되면 안 됨
+- **용도**: `SUPABASE_SERVICE_ROLE_KEY` 환경 변수에 사용
+- **복사 방법**: 키 옆의 "Copy" 버튼 클릭 또는 키를 직접 복사
+- **⚠️ 주의**: 이 키는 "Reveal" 버튼을 클릭해야 표시됩니다
+
+### 4단계: 환경 변수 파일에 입력
+
+확인한 키 값을 `web/.env.local` 파일에 입력하세요:
+
+```env
+# Supabase Configuration
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlvdXItcHJvamVjdC1pZCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNjQ1Mjg5NjAwLCJleHAiOjE5NjA4NjU2MDB9.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlvdXItcHJvamVjdC1pZCIsInJvbGUiOiJzZXJ2aWNlX3JvbGUiLCJpYXQiOjE2NDUyODk2MDAsImV4cCI6MTk2MDg2NTYwMH0.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+## 시각적 가이드
+
+```
+Supabase Dashboard
+├── Settings (⚙️)
+│   └── API
+│       ├── Project URL: https://xxx.supabase.co
+│       └── Project API keys
+│           ├── anon public: eyJhbGc... (Copy 버튼)
+│           └── service_role: [Reveal] → eyJhbGc... (Copy 버튼)
+```
+
+## 키 값 예시
+
+### Project URL
+```
+https://abcdefghijklmnop.supabase.co
+```
+
+### Anon Key (예시)
+```
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFiY2RlZmdoaWprbG1ub3AiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTY0NTI4OTYwMCwiZXhwIjoxOTYwODY1NjAwfQ.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+### Service Role Key (예시)
+```
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFiY2RlZmdoaWprbG1ub3AiLCJyb2xlIjoic2VydmljZV9yb2xlIiwiaWF0IjoxNjQ1Mjg5NjAwLCJleHAiOjE5NjA4NjU2MDB9.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+## 보안 주의사항
+
+### ✅ 안전한 사용
+- `NEXT_PUBLIC_SUPABASE_URL`: 공개 가능 (브라우저에서 사용)
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`: 공개 가능 (RLS로 보호됨)
+- `SUPABASE_SERVICE_ROLE_KEY`: **서버에서만 사용**, 절대 공개하지 마세요!
+
+### ❌ 절대 하지 말아야 할 것
+- Service Role Key를 클라이언트 코드에 포함
+- Service Role Key를 Git에 커밋
+- Service Role Key를 공개 저장소에 업로드
+- Service Role Key를 환경 변수 파일을 공유
+
+### 🔒 보안 체크리스트
+- [ ] `.env.local` 파일이 `.gitignore`에 포함되어 있는지 확인
+- [ ] Service Role Key가 브라우저 코드에 포함되지 않았는지 확인
+- [ ] 환경 변수 파일을 다른 사람과 공유하지 않았는지 확인
+
+## 문제 해결
+
+### 키를 찾을 수 없을 때
+1. Supabase 대시보드에 로그인되어 있는지 확인
+2. 올바른 프로젝트를 선택했는지 확인
+3. Settings > API 페이지로 이동했는지 확인
+
+### Service Role Key가 보이지 않을 때
+1. "Reveal" 버튼을 클릭해야 표시됩니다
+2. 프로젝트 소유자 권한이 있는지 확인
+
+### 키가 작동하지 않을 때
+1. 키를 정확히 복사했는지 확인 (앞뒤 공백 없음)
+2. 환경 변수 파일이 `web/` 폴더에 있는지 확인
+3. Next.js 개발 서버를 재시작했는지 확인
+
+## 추가 리소스
+
+- [Supabase 공식 문서 - API Keys](https://supabase.com/docs/guides/api/api-keys)
+- [Supabase 공식 문서 - 환경 변수](https://supabase.com/docs/guides/getting-started/local-development#environment-variables)
+//////////////////////////////////////////////////////////////////////////////////////////////
+
+ex) 
+URL : https://your-project-id.supabase.co
+anoy key : sb_publishable_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+secret key : sb_secret_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+
+6. 지금까지의 내용을 검증하는 방법은
+////////////////////////////////////////////////////////////////////////////
+
+터미널에서 다음 명령어 실행
+.\verify-db-setup.ps1
+
+그 다음 supabase에서 다음 실행
+
+# Supabase 마이그레이션 실행 가이드
+
+## 현재 상태
+
+검증 스크립트 결과:
+- ✅ 모든 마이그레이션 파일 존재
+- ✅ 환경 변수 설정 완료
+- ⚠️ Supabase 대시보드에 테이블이 아직 생성되지 않음
+
+## 마이그레이션 실행 방법
+
+### 방법 1: Supabase 대시보드 SQL Editor 사용 (권장)
+
+#### 1단계: SQL Editor 열기
+1. Supabase 대시보드에서 왼쪽 사이드바의 **SQL Editor** 클릭
+2. "New query" 버튼 클릭
+
+#### 2단계: 마이그레이션 파일 실행
+
+**순서대로 실행해야 합니다:**
+
+**1. 초기 스키마 생성**
+- `supabase/migrations/001_initial_schema.sql` 파일 내용을 복사
+- SQL Editor에 붙여넣기
+- "Run" 버튼 클릭 (또는 `Ctrl + Enter`)
+- 성공 메시지 확인: "Success. No rows returned"
+
+**2. 인덱스 추가**
+- `supabase/migrations/002_add_indexes.sql` 파일 내용을 복사
+- SQL Editor에 붙여넣기
+- "Run" 버튼 클릭
+- 성공 메시지 확인
+
+**3. RLS 정책 추가**
+- `supabase/migrations/003_add_rls_policies.sql` 파일 내용을 복사
+- SQL Editor에 붙여넣기
+- "Run" 버튼 클릭
+- 성공 메시지 확인
+
+**4. 초기 데이터 삽입**
+- `supabase/seed.sql` 파일 내용을 복사
+- SQL Editor에 붙여넣기
+- "Run" 버튼 클릭
+- 성공 메시지 확인
+
+#### 3단계: 테이블 생성 확인
+
+1. 왼쪽 사이드바에서 **Table Editor** 클릭
+2. 다음 테이블들이 보이는지 확인:
+   - `sensor_data`
+   - `actuator_control`
+   - `system_settings`
+
+### 방법 2: Supabase CLI 사용
+
+```powershell
+# Supabase CLI 설치 (아직 설치하지 않은 경우)
+npm install -g supabase
+
+# Supabase 로그인
+supabase login
+
+# 프로젝트 링크
+supabase link --project-ref your-project-id
+
+# 마이그레이션 푸시
+supabase db push
+```
+
+## 마이그레이션 실행 후 확인
+
+### Table Editor에서 확인
+1. **Table Editor**로 이동
+2. 테이블 목록 확인:
+   - `sensor_data` - 센서 데이터 테이블
+   - `actuator_control` - 액츄에이터 제어 이력 테이블
+   - `system_settings` - 시스템 설정 테이블
+
+### SQL 쿼리로 확인
+
+SQL Editor에서 다음 쿼리 실행:
+
+```sql
+-- 테이블 목록 확인
+SELECT table_name 
+FROM information_schema.tables 
+WHERE table_schema = 'public'
+ORDER BY table_name;
+
+-- sensor_data 테이블 구조 확인
+SELECT column_name, data_type, is_nullable
+FROM information_schema.columns
+WHERE table_name = 'sensor_data'
+ORDER BY ordinal_position;
+
+-- 초기 데이터 확인
+SELECT * FROM system_settings;
+```
+
+## 예상 결과
+
+### Table Editor에서 보이는 것:
+- `sensor_data` 테이블 (6개 컬럼)
+- `actuator_control` 테이블 (6개 컬럼)
+- `system_settings` 테이블 (4개 컬럼, 4개 행)
+
+### system_settings 테이블 데이터:
+- `sensor_thresholds`
+- `actuator_defaults`
+- `auto_control_rules`
+- `data_collection_interval`
+
+## 문제 해결
+
+### 오류: "relation already exists"
+- 테이블이 이미 존재하는 경우
+- 해결: `DROP TABLE` 문으로 기존 테이블 삭제 후 재실행
+
+### 오류: "permission denied"
+- 권한 문제
+- 해결: 프로젝트 소유자인지 확인
+
+### 테이블이 보이지 않음
+- 페이지 새로고침 (F5)
+- Table Editor에서 "Refresh" 버튼 클릭
+
+## 다음 단계
+
+마이그레이션 완료 후:
+1. ✅ 테이블 생성 확인
+2. ✅ 초기 데이터 확인
+3. ✅ TypeScript 타입 재생성 (선택사항)
+4. → **2단계: MQTT 데이터 흐름** 구현으로 진행
+////////////////////////////////////////////////////////////////////
